@@ -5,6 +5,7 @@ import {
   verifyWebhookSignature,
 } from "@/lib/meta/webhook";
 import { processInstagramWebhook } from "@/lib/queue/process-webhook";
+import { safeEqual } from "@/lib/security/safe-compare";
 
 
 export async function GET(request: NextRequest) {
@@ -13,7 +14,13 @@ export async function GET(request: NextRequest) {
   const token = searchParams.get("hub.verify_token");
   const challenge = searchParams.get("hub.challenge");
 
-  if (mode === "subscribe" && token === process.env.WEBHOOK_VERIFY_TOKEN) {
+  const expectedToken = process.env.WEBHOOK_VERIFY_TOKEN;
+  if (
+    mode === "subscribe" &&
+    expectedToken &&
+    token !== null &&
+    safeEqual(token, expectedToken)
+  ) {
     return new NextResponse(challenge, { status: 200 });
   }
 
