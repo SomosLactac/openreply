@@ -2,14 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { decryptToken, encryptToken } from "@/lib/meta/oauth";
 import { refreshLongLivedToken } from "@/lib/meta/client";
+import { applyPersonalDataRetention } from "@/lib/privacy/retention";
+import { isAuthorizedCronRequest } from "@/lib/security/cron-auth";
 
 const DAYS_BEFORE_EXPIRY = 10;
 
 export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET || process.env.NEXTAUTH_SECRET;
-
-  if (authHeader !== `Bearer ${cronSecret}`) {
+  if (!isAuthorizedCronRequest(request)) {
     return NextResponse.json(
       { success: false, error: "Unauthorized" },
       { status: 401 }
@@ -101,12 +100,20 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // Runs on the same daily schedule. Failures here must not hide the token
+  // refresh results above.
+  const retention = await applyPersonalDataRetention().catch((error) => {
+    console.error("[retention] failed", error instanceof Error ? error.message : error);
+    return null;
+  });
+
   return NextResponse.json({
     success: true,
     data: {
       totalProcessed: accountsToRefresh.length,
       workspacesReset: usageReset.count,
       results,
+      retention,
     },
   });
 }

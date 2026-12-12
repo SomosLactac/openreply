@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
+import { isHttpUrl } from "@/lib/security/http-url";
 import {
   getRequestIp,
   hashClickIp,
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest, { params }: RedirectRouteProps) 
     },
   });
 
-  if (!trackedLink) {
+  if (!trackedLink || !isHttpUrl(trackedLink.destinationUrl)) {
     return NextResponse.redirect(new URL("/", request.url), { status: 302 });
   }
 
